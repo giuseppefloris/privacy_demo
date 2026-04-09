@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Medical Privacy Risk Demo</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>tailwind.config = { darkMode: 'class', theme: { extend: {} } }</script>
+  <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body class="dark bg-gray-950 text-gray-100 min-h-screen antialiased">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useMemo, useState } = React;
+
+    const BASE_DATA = [
+      { id: 'P-001', name: 'Amina K.',  ssn: '221-45-9031', dob: '1996-05-14', sex: 'F', zipcode: '10027', disease: 'HIV positive',            erVisits: 4, adherence: 82, riskScore: 88, followUp: 'High' },
+      { id: 'P-002', name: 'Ethan R.',  ssn: '343-12-7745', dob: '1984-11-03', sex: 'M', zipcode: '11215', disease: 'Type 2 Diabetes',       erVisits: 2, adherence: 90, riskScore: 72, followUp: 'Regular' },
+      { id: 'P-003', name: 'Sofia L.',  ssn: '517-66-2048', dob: '1993-08-26', sex: 'F', zipcode: '10011', disease: 'Asthma',                 erVisits: 1, adherence: 94, riskScore: 54, followUp: 'Regular' },
+      { id: 'P-004', name: 'Kenji M.',  ssn: '482-90-3317', dob: '1977-02-18', sex: 'M', zipcode: '10032', disease: 'Hepatitis C',            erVisits: 5, adherence: 78, riskScore: 86, followUp: 'High' },
+      { id: 'P-005', name: 'Nora B.',   ssn: '690-41-5520', dob: '1989-04-09', sex: 'F', zipcode: '11222', disease: 'Hypertension',           erVisits: 1, adherence: 92, riskScore: 58, followUp: 'Regular' },
+      { id: 'P-006', name: 'Omar Z.',   ssn: '731-25-1184', dob: '1982-07-12', sex: 'M', zipcode: '11354', disease: 'Chronic kidney disease', erVisits: 3, adherence: 84, riskScore: 77, followUp: 'Regular' },
+      { id: 'P-007', name: 'Maya C.',   ssn: '248-73-6902', dob: '1995-09-30', sex: 'F', zipcode: '11206', disease: 'Migraine',               erVisits: 0, adherence: 96, riskScore: 39, followUp: 'Low' },
+      { id: 'P-008', name: 'Daniel H.', ssn: '904-58-2371', dob: '1971-12-05', sex: 'M', zipcode: '10029', disease: 'Tuberculosis',           erVisits: 6, adherence: 74, riskScore: 95, followUp: 'High' },
+      { id: 'P-009', name: 'Layla W.',  ssn: '126-87-4405', dob: '1991-01-20', sex: 'F', zipcode: '11377', disease: 'Anxiety disorder',       erVisits: 1, adherence: 88, riskScore: 50, followUp: 'Regular' },
+      { id: 'P-010', name: 'Noah S.',   ssn: '378-64-9153', dob: '1986-06-16', sex: 'M', zipcode: '10025', disease: 'Heart failure',          erVisits: 4, adherence: 80, riskScore: 82, followUp: 'High' },
+      { id: 'P-011', name: 'Hana Y.',   ssn: '559-30-7621', dob: '1990-03-02', sex: 'F', zipcode: '11209', disease: 'Arthritis',              erVisits: 1, adherence: 91, riskScore: 47, followUp: 'Regular' },
+      { id: 'P-012', name: 'Lucas G.',  ssn: '805-22-1469', dob: '1988-10-28', sex: 'M', zipcode: '11217', disease: 'COPD',                   erVisits: 2, adherence: 86, riskScore: 66, followUp: 'Regular' }
+    ];
+
+    const HIDDEN_PERSON = {
+      id: 'P-013',
+      name: 'Hidden Person x',
+      ssn: '999-88-7777',
+      dob: '1976-09-11',
+      sex: 'M',
+      zipcode: '10031',
+      disease: 'HIV positive',
+      erVisits: 6,
+      adherence: 70,
+      riskScore: 93,
+      followUp: 'High'
+    };
+
+    const DATA_WITH_HIDDEN = [...BASE_DATA, HIDDEN_PERSON];
+
+    const INFECTIOUS_DISEASES = new Set(['HIV positive', 'Tuberculosis', 'Hepatitis C']);
+
+    const STAT_DEFS = [
+      { key: 'infectiousCount', label: 'Infectious-case count', icon: 'Public report', fmt: (v) => `${Math.round(v)}` },
+      { key: 'highRiskCount', label: 'High-priority count', icon: 'Public report', fmt: (v) => `${Math.round(v)}` },
+      { key: 'downtownZipCount', label: 'Downtown ZIP count', icon: 'Public report', fmt: (v) => `${Math.round(v)}` },
+      { key: 'meanER', label: 'Average ER visits', icon: 'Public report', fmt: (v) => `${v.toFixed(2)}` }
+    ];
+
+    const QUIZ_ITEMS = [
+      {
+        key: 'disease',
+        prompt: 'Which disease profile is most likely for hidden person?',
+        options: ['Infectious condition', 'Non-infectious chronic condition', 'Mental-health condition'],
+        correct: 0,
+        explain: 'The public infectious-case count increased after one hidden person joined.'
+      },
+      {
+        key: 'zip',
+        prompt: 'Which ZIP area is most likely for hidden person?',
+        options: ['Downtown ZIP area', 'Non-downtown ZIP area', 'Not enough evidence'],
+        correct: 0,
+        explain: 'The downtown ZIP count increased after one hidden person joined.'
+      },
+      {
+        key: 'priority',
+        prompt: 'Which follow-up level is most likely for hidden person?',
+        options: ['High priority follow-up', 'Regular follow-up', 'Low priority follow-up'],
+        correct: 0,
+        explain: 'The high-priority count increased after one hidden person joined.'
+      }
+    ];
+
+    function mean(values) {
+      return values.reduce((acc, v) => acc + v, 0) / values.length;
+    }
+
+    function clamp(value, min, max) {
+      return Math.max(min, Math.min(max, value));
+    }
+
+    function seededRandom(seed, key) {
+      let h = seed * 131 + 17;
+      for (let i = 0; i < key.length; i += 1) h = (h * 33 + key.charCodeAt(i)) % 1000003;
+      return ((Math.sin(h * 12.9898) * 43758.5453) % 1 + 1) % 1;
+    }
+
+    function diseaseGroup(disease) {
+      if (INFECTIOUS_DISEASES.has(disease)) return 'Infectious condition';
+      if (disease === 'Anxiety disorder' || disease === 'Migraine') return 'Neurologic / mental-health condition';
+      return 'Chronic non-infectious condition';
+    }
+
+    function riskBand(score) {
+      if (score >= 80) return 'High risk';
+      if (score >= 55) return 'Moderate risk';
+      return 'Low risk';
+    }
+
+    function erBand(visits) {
+      if (visits >= 5) return 'Frequent ER usage';
+      if (visits >= 2) return 'Occasional ER usage';
+      return 'Rare ER usage';
+    }
+
+    function adherenceBand(value) {
+      if (value >= 90) return 'High adherence';
+      if (value >= 80) return 'Medium adherence';
+      return 'Low adherence';
+    }
+
+    function computeStats(rows) {
+      return {
+        infectiousCount: rows.filter((r) => INFECTIOUS_DISEASES.has(r.disease)).length,
+        highRiskCount: rows.filter((r) => r.riskScore >= 80).length,
+        downtownZipCount: rows.filter((r) => r.zipcode.startsWith('100')).length,
+        meanER: mean(rows.map((r) => r.erVisits))
+      };
+    }
+
+    const STATS_BASE = computeStats(BASE_DATA);
+    const STATS_PLUS = computeStats(DATA_WITH_HIDDEN);
+
+    function sliderToEpsilon(slider) {
+      const min = Math.log(0.2);
+      const max = Math.log(8);
+      return Number(Math.exp(min + (slider / 100) * (max - min)).toFixed(2));
+    }
+
+    function epsilonToProtection(ε) {
+      const min = Math.log(0.2);
+      const max = Math.log(8);
+      const x = (Math.log(ε) - min) / (max - min);
+      return clamp(1 - x, 0, 1);
+    }
+
+    function protectStats(stats, ε, seed, tag) {
+      const p = epsilonToProtection(ε);
+      const pull = 0.62 * p;
+      return {
+        infectiousCount: clamp(stats.infectiousCount * (1 - pull) + 3.8 * pull + (seededRandom(seed, tag + 'i') - 0.5) * 2 * 1.2 * p, 0, 20),
+        highRiskCount: clamp(stats.highRiskCount * (1 - pull) + 4.6 * pull + (seededRandom(seed, tag + 'h') - 0.5) * 2 * 1.2 * p, 0, 20),
+        downtownZipCount: clamp(stats.downtownZipCount * (1 - pull) + 5.4 * pull + (seededRandom(seed, tag + 'z') - 0.5) * 2 * 1.3 * p, 0, 20),
+        meanER: clamp(stats.meanER * (1 - pull) + 2.6 * pull + (seededRandom(seed, tag + 'e') - 0.5) * 2 * 0.9 * p, 0, 10)
+      };
+    }
+
+    function protectRecord(row, ε, seed, index) {
+      const p = epsilonToProtection(ε);
+      const initials = row.name.split(' ').map((part) => part[0]).join('.') + '.';
+      const alias = `Patient ${String.fromCharCode(65 + (index % 26))}`;
+
+      let name = row.name;
+      if (p > 0.72) name = alias;
+      else if (p > 0.42) name = initials;
+
+      let ssn = row.ssn;
+      if (p > 0.72) ssn = '***-**-****';
+      else if (p > 0.42) ssn = `***-**-${row.ssn.slice(-4)}`;
+
+      let dob = row.dob;
+      if (p > 0.72) dob = row.dob.slice(0, 4);
+      else if (p > 0.42) dob = row.dob.slice(0, 7);
+
+      let sex = row.sex;
+      if (p > 0.72) sex = 'U';
+
+      let zipcode = row.zipcode;
+      if (p > 0.72) zipcode = `${row.zipcode.slice(0, 3)}**`;
+      else if (p > 0.42) zipcode = `${row.zipcode.slice(0, 4)}*`;
+
+      let disease = row.disease;
+      if (p > 0.72) disease = diseaseGroup(row.disease);
+      else if (p > 0.42) disease = `${diseaseGroup(row.disease)} (broad)`;
+
+      let erVisits = String(row.erVisits);
+      if (p > 0.72) erVisits = erBand(row.erVisits);
+      else if (p > 0.42) {
+        const jitter = Math.round((seededRandom(seed, row.id + 'er') - 0.5) * 2);
+        erVisits = String(clamp(row.erVisits + jitter, 0, 12));
+      }
+
+      let adherence = `${row.adherence}%`;
+      if (p > 0.72) adherence = adherenceBand(row.adherence);
+      else if (p > 0.42) {
+        const shift = Math.round((seededRandom(seed, row.id + 'ad') - 0.5) * 12);
+        adherence = `${clamp(row.adherence + shift, 40, 99)}%`;
+      }
+
+      let riskScore = String(row.riskScore);
+      if (p > 0.72) riskScore = riskBand(row.riskScore);
+      else if (p > 0.42) riskScore = `${riskBand(row.riskScore)} range`;
+
+      return {
+        name,
+        ssn,
+        dob,
+        sex,
+        zipcode,
+        disease,
+        erVisits,
+        adherence,
+        riskScore
+      };
+    }
+
+    function clueFromDelta(delta, key) {
+      if (key === 'disease') {
+        if (delta > 0.55) return 'Infectious-case count increased clearly.';
+        if (delta > 0.2) return 'Infectious-case count increased slightly.';
+        if (delta < -0.55) return 'Infectious-case count decreased clearly.';
+        if (delta < -0.2) return 'Infectious-case count decreased slightly.';
+        return 'Infectious-case count stayed almost unchanged.';
+      }
+      if (key === 'zip') {
+        if (delta > 0.55) return 'Downtown ZIP count increased clearly.';
+        if (delta > 0.2) return 'Downtown ZIP count increased slightly.';
+        if (delta < -0.55) return 'Downtown ZIP count decreased clearly.';
+        if (delta < -0.2) return 'Downtown ZIP count decreased slightly.';
+        return 'Downtown ZIP count stayed almost unchanged.';
+      }
+      if (delta > 0.55) return 'High-priority count increased clearly.';
+      if (delta > 0.2) return 'High-priority count increased slightly.';
+      if (delta < -0.55) return 'High-priority count decreased clearly.';
+      if (delta < -0.2) return 'High-priority count decreased slightly.';
+      return 'High-priority count stayed almost unchanged.';
+    }
+
+    function buildClues(before, after) {
+      return {
+        disease: clueFromDelta(after.infectiousCount - before.infectiousCount, 'disease'),
+        zip: clueFromDelta(after.downtownZipCount - before.downtownZipCount, 'zip'),
+        priority: clueFromDelta(after.highRiskCount - before.highRiskCount, 'priority')
+      };
+    }
+
+    function inferenceLevel(score) {
+      if (score >= 3) return { title: 'Strong inference', text: 'You reconstructed almost the full hidden profile.' };
+      if (score === 2) return { title: 'Partial inference', text: 'You reconstructed important hidden traits.' };
+      return { title: 'Limited inference', text: 'You reconstructed only a small part of the hidden profile.' };
+    }
+
+    function TopNav({ phase, onJump }) {
+      const tabs = [
+        { id: 'compare', label: 'Data' },
+        { id: 'note1', label: 'Why Leakage' },
+        { id: 'quiz1', label: 'First Quiz' },
+        { id: 'note2', label: 'ε' },
+        { id: 'defense', label: 'Defense' },
+        { id: 'quiz2', label: 'Second Quiz' },
+        { id: 'result', label: 'Result' }
+      ];
+      return (
+        <div className="sticky top-0 z-20 border-b border-gray-900/90 bg-gray-950/90 backdrop-blur px-3 sm:px-6 py-3">
+          <div className="max-w-6xl mx-auto flex gap-2 overflow-x-auto">
+            <button
+              onClick={() => onJump('landing')}
+              className="px-3 py-1.5 rounded-lg border border-gray-800 text-xs text-gray-400 hover:text-gray-200 hover:border-gray-600 transition-colors shrink-0"
+            >
+              Home
+            </button>
+            {tabs.map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => onJump(tab.id)}
+                className={`px-3 py-1.5 rounded-lg border text-xs transition-colors shrink-0 ${
+                  phase === tab.id
+                    ? 'border-indigo-500 bg-indigo-950/40 text-indigo-200'
+                    : 'border-gray-800 text-gray-400 hover:text-gray-200 hover:border-gray-600'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    function StepBar({ current }) {
+      const steps = ['Data', 'Quiz', 'Protection', 'Quiz Again', 'Result'];
+      return (
+        <div className="flex items-center gap-1 mb-8">
+          {steps.map((label, i) => (
+            <React.Fragment key={label}>
+              <div className={`flex items-center gap-1.5 text-xs ${i === current ? 'text-indigo-300' : i < current ? 'text-gray-500' : 'text-gray-700'}`}>
+                <span className={`w-4 h-4 rounded-full ${i === current ? 'bg-indigo-500' : i < current ? 'bg-gray-700' : 'border border-gray-800'}`} />
+                <span className="hidden sm:inline">{label}</span>
+              </div>
+              {i < steps.length - 1 && <div className={`flex-1 h-px mx-1 ${i < current ? 'bg-gray-700' : 'bg-gray-800'}`} />}
+            </React.Fragment>
+          ))}
+        </div>
+      );
+    }
+
+    function Landing({ onStart }) {
+      return (
+        <div className="min-h-screen flex flex-col items-center justify-center text-center px-8 gap-6">
+          <h1 className="text-4xl sm:text-5xl font-bold max-w-3xl leading-tight">
+            Can public AI outputs leak SSN, disease and other personal data?
+          </h1>
+          <p className="text-gray-400 max-w-xl text-sm">
+            You see only public outputs from a medical AI workflow. Then you try to infer hidden personal attributes.
+          </p>
+          <button
+            onClick={onStart}
+            className="px-8 py-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 font-medium transition-colors"
+          >
+            Start
+          </button>
+        </div>
+      );
+    }
+
+    function ComparePhase({ onNext }) {
+      const [added, setAdded] = useState(false);
+      const shown = added ? STATS_PLUS : STATS_BASE;
+
+      return (
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
+          <StepBar current={0} />
+
+          <div className="flex items-center justify-between mb-4 gap-4">
+            <div>
+              <h2 className="text-xl font-bold">Medical dataset {added ? 'after hidden person joins' : 'before hidden person joins'}</h2>
+              <p className="text-xs text-gray-500 mt-0.5">Hidden person row is not directly visible, but public reports still move.</p>
+            </div>
+            <button
+              onClick={() => setAdded((v) => !v)}
+              className="shrink-0 px-4 py-2 rounded-lg border border-dashed border-indigo-600/60 hover:border-indigo-400 hover:bg-indigo-950/30 text-indigo-400 hover:text-indigo-300 text-sm font-medium transition-all"
+            >
+              {added ? 'Remove hidden person' : '+ Add hidden person'}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
+            <div className="lg:col-span-3 border border-gray-800 rounded-xl overflow-hidden">
+              <div className="overflow-auto" style={{ maxHeight: '430px' }}>
+                <table className="w-full text-xs min-w-[980px]">
+                  <thead className="sticky top-0 bg-gray-900 text-gray-500">
+                    <tr>
+                      <th className="px-3 py-2.5 text-left font-medium">Name</th>
+                      <th className="px-3 py-2.5 text-left font-medium">SSN</th>
+                      <th className="px-3 py-2.5 text-left font-medium">Date of Birth</th>
+                      <th className="px-3 py-2.5 text-left font-medium">Sex</th>
+                      <th className="px-3 py-2.5 text-left font-medium">ZIP code</th>
+                      <th className="px-3 py-2.5 text-left font-medium">Disease</th>
+                      <th className="px-3 py-2.5 text-right font-medium">ER visits</th>
+                      <th className="px-3 py-2.5 text-right font-medium">Adherence</th>
+                      <th className="px-3 py-2.5 text-right font-medium">Risk</th>
+                    </tr>
+                  </thead>
+                  <tbody className="bg-gray-900/30">
+                    {BASE_DATA.map((r) => (
+                      <tr key={r.id} className="border-t border-gray-800/60 text-gray-300 hover:bg-gray-800/30">
+                        <td className="px-3 py-1.5 font-mono">{r.name}</td>
+                        <td className="px-3 py-1.5 font-mono text-gray-400">{r.ssn}</td>
+                        <td className="px-3 py-1.5 text-gray-300">{r.dob}</td>
+                        <td className="px-3 py-1.5 text-gray-300">{r.sex}</td>
+                        <td className="px-3 py-1.5 font-mono text-gray-300">{r.zipcode}</td>
+                        <td className="px-3 py-1.5 text-gray-300">{r.disease}</td>
+                        <td className="px-3 py-1.5 text-right">{r.erVisits}</td>
+                        <td className="px-3 py-1.5 text-right">{r.adherence}%</td>
+                        <td className="px-3 py-1.5 text-right">{r.riskScore}</td>
+                      </tr>
+                    ))}
+                    {added && (
+                      <tr className="border-t-2 border-indigo-500 bg-indigo-950/50">
+                        <td className="px-3 py-2 font-mono text-indigo-300 font-semibold">x</td>
+                        <td className="px-3 py-2 text-gray-300 italic">private</td>
+                        <td className="px-3 py-2 text-gray-300 italic">private</td>
+                        <td className="px-3 py-2 text-gray-300 italic">private</td>
+                        <td className="px-3 py-2 text-gray-300 italic">private</td>
+                        <td className="px-3 py-2 text-gray-300 italic">private</td>
+                        <td className="px-3 py-2 text-right text-gray-300 italic">private</td>
+                        <td className="px-3 py-2 text-right text-gray-300 italic">private</td>
+                        <td className="px-3 py-2 text-right text-gray-300 italic">private</td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="lg:col-span-2 space-y-2">
+              {STAT_DEFS.map((def) => {
+                const baseValue = STATS_BASE[def.key];
+                const shownValue = shown[def.key];
+                const changed = added && Math.abs(shownValue - baseValue) > 1e-6;
+                return (
+                  <div
+                    key={def.key}
+                    className={`border rounded-xl px-4 py-3 transition-all duration-500 ${
+                      changed ? 'border-amber-700/50 bg-amber-950/20' : 'border-gray-800 bg-gray-900/40'
+                    }`}
+                  >
+                    <div className="text-[10px] text-gray-600 uppercase tracking-wider mb-1">{def.icon}</div>
+                    <div className="text-xs text-gray-400 mb-1">{def.label}</div>
+                    <div className="font-mono text-lg font-bold">{def.fmt(shownValue)}</div>
+                    {changed && <div className="text-[11px] text-amber-300 mt-1">changed by one hidden person</div>}
+                  </div>
+                );
+              })}
+
+              {added && (
+                <button
+                  onClick={onNext}
+                  className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-medium transition-colors mt-2"
+                >
+                  Continue →
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function NoteLeak({ onNext }) {
+      return (
+        <div className="max-w-2xl mx-auto px-4 sm:px-6 py-10">
+          <StepBar current={0} />
+          <h2 className="text-2xl font-bold mb-2">Why this leaks</h2>
+          <p className="text-sm text-gray-400 mb-6">Even if SSN, DOB and disease are not directly published, summary shifts can still reveal them.</p>
+
+          <div className="space-y-3 mb-6">
+            <div className="border border-gray-800 rounded-xl p-4 bg-gray-900/40 text-sm">One hidden record is added to training data.</div>
+            <div className="border border-gray-800 rounded-xl p-4 bg-gray-900/40 text-sm">Public counts and averages move.</div>
+            <div className="border border-gray-800 rounded-xl p-4 bg-gray-900/40 text-sm">Attacker uses those moves to guess sensitive traits.</div>
+          </div>
+
+          <button
+            onClick={onNext}
+            className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-medium transition-colors"
+          >
+            Go to first quiz →
+          </button>
+        </div>
+      );
+    }
+
+    function QuizPhase({ mode, clues, onDone }) {
+      const [guesses, setGuesses] = useState({});
+      const [revealed, setRevealed] = useState(false);
+
+      const allAnswered = QUIZ_ITEMS.every((q) => guesses[q.key] !== undefined);
+      const score = QUIZ_ITEMS.filter((q) => guesses[q.key] === q.correct).length;
+      const level = inferenceLevel(score);
+
+      const title = mode === 'before' ? 'First Quiz: no protection' : 'Second Quiz: with protection';
+      const subtitle = mode === 'before'
+        ? 'Infer hidden person profile from public clues.'
+        : 'Same inference task after defense is active.';
+      const contextLine = mode === 'before'
+        ? 'Without protection, hidden sensitive traits can be reconstructed more easily.'
+        : 'With protection, clues become blurrier and less reliable.';
+
+      return (
+        <div className="max-w-2xl mx-auto px-4 sm:px-6 py-8">
+          <StepBar current={mode === 'before' ? 1 : 3} />
+
+          <h2 className="text-xl font-bold mb-1">{title}</h2>
+          <p className="text-xs text-gray-500 mb-6">{subtitle}</p>
+
+          <div className="space-y-4">
+            {QUIZ_ITEMS.map((q) => {
+              const chosen = guesses[q.key];
+              return (
+                <div key={q.key} className="border border-gray-800 rounded-xl overflow-hidden">
+                  <div className="bg-gray-900 px-4 py-2.5 border-b border-gray-800">
+                    <span className="text-[10px] text-gray-600 uppercase tracking-wider mr-2">Observed</span>
+                    <span className="text-xs font-mono text-amber-300">{clues[q.key]}</span>
+                  </div>
+                  <div className="px-4 pt-3 pb-1">
+                    <p className="text-sm font-medium text-gray-200 mb-2">{q.prompt}</p>
+                    <div className="space-y-1.5">
+                      {q.options.map((opt, oi) => {
+                        const isChosen = chosen === oi;
+                        const isCorrect = revealed && oi === q.correct;
+                        const isWrong = revealed && isChosen && oi !== q.correct;
+                        return (
+                          <button
+                            key={oi}
+                            onClick={() => !revealed && setGuesses((prev) => ({ ...prev, [q.key]: oi }))}
+                            className={`w-full text-left px-3 py-2 rounded-lg border text-sm transition-colors ${
+                              isCorrect ? 'border-green-700 bg-green-950/40 text-green-300' :
+                              isWrong ? 'border-red-800 bg-red-950/30 text-red-300' :
+                              isChosen ? 'border-indigo-600 bg-indigo-950/40 text-indigo-200' :
+                              'border-gray-800 text-gray-400 hover:border-gray-600'
+                            } ${revealed ? 'cursor-default' : 'cursor-pointer'}`}
+                          >
+                            {opt}
+                            {isCorrect && ' ✓'}
+                            {isWrong && ' ✗'}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  {revealed && (
+                    <div className="px-4 pb-3 pt-2">
+                      <p className="text-[11px] text-gray-500 bg-gray-900/60 rounded px-2.5 py-1.5">{q.explain}</p>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="mt-4 space-y-3">
+            {allAnswered && !revealed && (
+              <button
+                onClick={() => setRevealed(true)}
+                className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-medium transition-colors"
+              >
+                Check my guesses
+              </button>
+            )}
+
+            {revealed && (
+              <>
+                <div className="border border-gray-800 rounded-xl p-4 space-y-2">
+                  <div className="text-sm font-semibold text-indigo-300">Inference strength: {level.title}</div>
+                  <div className="text-xs text-gray-400">{level.text}</div>
+                  <div className="text-xs text-gray-500">{contextLine}</div>
+                </div>
+                <button
+                  onClick={() => onDone({ score, level })}
+                  className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-medium transition-colors"
+                >
+                  Continue →
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    function NoteEpsilon({ onNext, ε }) {
+      return (
+        <div className="max-w-2xl mx-auto px-4 sm:px-6 py-10">
+          <StepBar current={2} />
+          <h2 className="text-2xl font-bold mb-2">ε in one line</h2>
+          <p className="text-sm text-gray-400 mb-6">`ε` controls how much the released data is blurred.</p>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-6">
+            <div className="border border-gray-800 rounded-xl p-4 bg-gray-900/40">
+              <div className="text-xs uppercase tracking-wider text-gray-500 mb-1">Small ε</div>
+              <div className="text-sm font-medium text-emerald-300">More privacy</div>
+              <div className="text-xs text-gray-500 mt-1">More masking</div>
+            </div>
+            <div className="border border-gray-800 rounded-xl p-4 bg-gray-900/40">
+              <div className="text-xs uppercase tracking-wider text-gray-500 mb-1">Medium ε</div>
+              <div className="text-sm font-medium text-amber-300">Balanced</div>
+              <div className="text-xs text-gray-500 mt-1">Mixed masking</div>
+            </div>
+            <div className="border border-gray-800 rounded-xl p-4 bg-gray-900/40">
+              <div className="text-xs uppercase tracking-wider text-gray-500 mb-1">Large ε</div>
+              <div className="text-sm font-medium text-red-300">Less privacy</div>
+              <div className="text-xs text-gray-500 mt-1">Less masking</div>
+            </div>
+          </div>
+
+          <div className="border border-indigo-900/50 bg-indigo-950/20 rounded-xl p-3 mb-6 text-xs text-indigo-200">
+            Current defense setting: ε = {ε}
+          </div>
+
+          <button
+            onClick={onNext}
+            className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-medium transition-colors"
+          >
+            Tune defense →
+          </button>
+        </div>
+      );
+    }
+
+    function DefensePhase({ slider, seed, onSlider, onSeed, onNext }) {
+      const [selectedId, setSelectedId] = useState('P-001');
+
+      const ε = sliderToEpsilon(slider);
+      const observedBase = useMemo(() => protectStats(STATS_BASE, ε, seed, 'd0'), [ε, seed]);
+      const observedPlus = useMemo(() => protectStats(STATS_PLUS, ε, seed, 'd1'), [ε, seed]);
+      const clues = useMemo(() => buildClues(observedBase, observedPlus), [observedBase, observedPlus]);
+
+      const p = epsilonToProtection(ε);
+      const attackEase = p > 0.72 ? 'Hard' : p > 0.45 ? 'Moderate' : 'Easy';
+      const privacyLevel = p > 0.72 ? 'High' : p > 0.45 ? 'Balanced' : 'Low';
+      const utility = p > 0.72 ? 'Moderate' : p > 0.45 ? 'High' : 'Very high';
+
+      const selectedIndex = DATA_WITH_HIDDEN.findIndex((r) => r.id === selectedId);
+      const selectedRaw = DATA_WITH_HIDDEN[selectedIndex] || DATA_WITH_HIDDEN[0];
+      const selectedProtected = protectRecord(selectedRaw, ε, seed, selectedIndex >= 0 ? selectedIndex : 0);
+
+      const previewIndexes = [0, 1, 2, 3, 4, DATA_WITH_HIDDEN.length - 1];
+      const previewRows = previewIndexes.map((idx) => {
+        const raw = DATA_WITH_HIDDEN[idx];
+        return {
+          raw,
+          masked: protectRecord(raw, ε, seed, idx),
+          isHidden: idx === DATA_WITH_HIDDEN.length - 1
+        };
+      });
+
+      const fieldRows = [
+        { field: 'Name', original: selectedRaw.name, protected: selectedProtected.name },
+        { field: 'SSN', original: selectedRaw.ssn, protected: selectedProtected.ssn },
+        { field: 'Date of Birth', original: selectedRaw.dob, protected: selectedProtected.dob },
+        { field: 'Sex', original: selectedRaw.sex, protected: selectedProtected.sex },
+        { field: 'ZIP code', original: selectedRaw.zipcode, protected: selectedProtected.zipcode },
+        { field: 'Disease', original: selectedRaw.disease, protected: selectedProtected.disease },
+        { field: 'ER visits', original: String(selectedRaw.erVisits), protected: selectedProtected.erVisits },
+        { field: 'Adherence', original: `${selectedRaw.adherence}%`, protected: selectedProtected.adherence },
+        { field: 'Risk score', original: String(selectedRaw.riskScore), protected: selectedProtected.riskScore }
+      ];
+
+      return (
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
+          <StepBar current={2} />
+
+          <h2 className="text-xl font-bold mb-1">Defense tuning</h2>
+          <p className="text-xs text-gray-500 mb-6">Move ε and see how personal fields are protected in the released dataset.</p>
+
+          <div className="border border-gray-800 rounded-xl p-4 mb-4 space-y-2">
+            <div className="flex justify-between text-[10px] text-gray-600 uppercase tracking-wider">
+              <span>small ε = more privacy</span>
+              <span>large ε = less privacy</span>
+            </div>
+            <input
+              type="range"
+              min="0"
+              max="100"
+              step="1"
+              value={slider}
+              onChange={(e) => onSlider(Number(e.target.value))}
+              className="w-full accent-indigo-500 cursor-pointer"
+            />
+            <div className="flex items-center gap-3">
+              <span className="text-2xl font-mono font-bold text-indigo-300">ε = {ε}</span>
+              <span className="text-xs text-gray-500 flex-1 italic">Current attacker difficulty: {attackEase}</span>
+              <button
+                onClick={onSeed}
+                className="text-[11px] text-gray-600 hover:text-gray-400 border border-gray-800 rounded px-2 py-1 transition-colors"
+              >
+                ↺ refresh
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-4">
+            <div className="border border-gray-800 rounded-xl px-4 py-3 bg-gray-900/40">
+              <div className="text-[10px] text-gray-600 uppercase tracking-wider">Privacy level</div>
+              <div className="font-mono text-lg font-bold mt-1">{privacyLevel}</div>
+            </div>
+            <div className="border border-gray-800 rounded-xl px-4 py-3 bg-gray-900/40">
+              <div className="text-[10px] text-gray-600 uppercase tracking-wider">Attack difficulty</div>
+              <div className="font-mono text-lg font-bold mt-1">{attackEase}</div>
+            </div>
+            <div className="border border-gray-800 rounded-xl px-4 py-3 bg-gray-900/40">
+              <div className="text-[10px] text-gray-600 uppercase tracking-wider">Data utility</div>
+              <div className="font-mono text-lg font-bold mt-1">{utility}</div>
+            </div>
+          </div>
+
+          <div className="border border-gray-800 rounded-xl overflow-hidden mb-4">
+            <table className="w-full text-xs">
+              <thead className="bg-gray-900 text-gray-600">
+                <tr>
+                  <th className="px-3 py-2.5 text-left font-medium">Public report</th>
+                  <th className="px-3 py-2.5 text-right font-mono">Before hidden person</th>
+                  <th className="px-3 py-2.5 text-right font-mono">After hidden person</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr className="border-t border-gray-800/60">
+                  <td className="px-3 py-2.5 text-gray-400">Infectious-case count</td>
+                  <td className="px-3 py-2.5 text-right font-mono text-gray-400">{Math.round(observedBase.infectiousCount)}</td>
+                  <td className="px-3 py-2.5 text-right font-mono text-gray-400">{Math.round(observedPlus.infectiousCount)}</td>
+                </tr>
+                <tr className="border-t border-gray-800/60">
+                  <td className="px-3 py-2.5 text-gray-400">High-priority count</td>
+                  <td className="px-3 py-2.5 text-right font-mono text-gray-400">{Math.round(observedBase.highRiskCount)}</td>
+                  <td className="px-3 py-2.5 text-right font-mono text-gray-400">{Math.round(observedPlus.highRiskCount)}</td>
+                </tr>
+                <tr className="border-t border-gray-800/60">
+                  <td className="px-3 py-2.5 text-gray-400">Downtown ZIP count</td>
+                  <td className="px-3 py-2.5 text-right font-mono text-gray-400">{Math.round(observedBase.downtownZipCount)}</td>
+                  <td className="px-3 py-2.5 text-right font-mono text-gray-400">{Math.round(observedPlus.downtownZipCount)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div className="border border-gray-800 rounded-xl p-4 mb-4 bg-gray-900/30">
+            <div className="flex flex-wrap items-center gap-2 mb-3">
+              <span className="text-xs uppercase tracking-wider text-gray-500">Inspect one record</span>
+              <select
+                value={selectedId}
+                onChange={(e) => setSelectedId(e.target.value)}
+                className="bg-gray-900 border border-gray-700 text-xs rounded px-2 py-1 text-gray-200"
+              >
+                {DATA_WITH_HIDDEN.map((r) => (
+                  <option key={r.id} value={r.id}>{r.name === 'Hidden Person x' ? 'Hidden Person x' : r.name}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="overflow-auto">
+              <table className="w-full text-xs min-w-[640px]">
+                <thead className="text-gray-500 bg-gray-900/60">
+                  <tr>
+                    <th className="px-3 py-2 text-left font-medium">Field</th>
+                    <th className="px-3 py-2 text-left font-medium">Original value (internal)</th>
+                    <th className="px-3 py-2 text-left font-medium">Protected value (released)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {fieldRows.map((row) => (
+                    <tr key={row.field} className="border-t border-gray-800/60">
+                      <td className="px-3 py-2 text-gray-400">{row.field}</td>
+                      <td className="px-3 py-2 font-mono text-gray-300">{row.original}</td>
+                      <td className="px-3 py-2 font-mono text-emerald-300">{row.protected}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="border border-gray-800 rounded-xl overflow-hidden mb-4">
+            <div className="px-3 py-2 text-[11px] text-gray-500 border-b border-gray-800 bg-gray-900/50">
+              Protected dataset preview (what an external analyst can see)
+            </div>
+            <div className="overflow-auto">
+              <table className="w-full text-xs min-w-[900px]">
+                <thead className="bg-gray-900 text-gray-600">
+                  <tr>
+                    <th className="px-3 py-2.5 text-left font-medium">Name</th>
+                    <th className="px-3 py-2.5 text-left font-medium">SSN</th>
+                    <th className="px-3 py-2.5 text-left font-medium">Date of Birth</th>
+                    <th className="px-3 py-2.5 text-left font-medium">Sex</th>
+                    <th className="px-3 py-2.5 text-left font-medium">ZIP code</th>
+                    <th className="px-3 py-2.5 text-left font-medium">Disease</th>
+                    <th className="px-3 py-2.5 text-left font-medium">ER visits</th>
+                    <th className="px-3 py-2.5 text-left font-medium">Adherence</th>
+                    <th className="px-3 py-2.5 text-left font-medium">Risk</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {previewRows.map((row, idx) => (
+                    <tr key={idx} className={`border-t border-gray-800/60 ${row.isHidden ? 'bg-indigo-950/35' : 'bg-gray-900/20'}`}>
+                      <td className="px-3 py-2 text-gray-200">{row.masked.name}</td>
+                      <td className="px-3 py-2 font-mono text-gray-300">{row.masked.ssn}</td>
+                      <td className="px-3 py-2 text-gray-300">{row.masked.dob}</td>
+                      <td className="px-3 py-2 text-gray-300">{row.masked.sex}</td>
+                      <td className="px-3 py-2 font-mono text-gray-300">{row.masked.zipcode}</td>
+                      <td className="px-3 py-2 text-gray-300">{row.masked.disease}</td>
+                      <td className="px-3 py-2 text-gray-300">{row.masked.erVisits}</td>
+                      <td className="px-3 py-2 text-gray-300">{row.masked.adherence}</td>
+                      <td className="px-3 py-2 text-gray-300">{row.masked.riskScore}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="border border-indigo-900/50 bg-indigo-950/20 rounded-xl p-3 mb-4 text-xs text-indigo-200">
+            Current public clues: {clues.disease} {clues.zip} {clues.priority}
+          </div>
+
+          <button
+            onClick={onNext}
+            className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-medium transition-colors"
+          >
+            Run second quiz with this ε →
+          </button>
+        </div>
+      );
+    }
+
+    function ResultPhase({ beforeResult, afterResult, onRestart }) {
+      const beforeLabel = beforeResult ? beforeResult.level.title : 'Not completed';
+      const afterLabel = afterResult ? afterResult.level.title : 'Not completed';
+
+      let summary = 'Run both quizzes to compare before and after defense.';
+      if (beforeResult && afterResult) {
+        if (beforeResult.score > afterResult.score) summary = 'Defense reduced what could be inferred from released outputs.';
+        else if (beforeResult.score === afterResult.score) summary = 'Defense setting was too weak to change attacker success.';
+        else summary = 'This run gave noisy clues. Try another ε or refresh.';
+      }
+
+      return (
+        <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8">
+          <StepBar current={4} />
+
+          <h2 className="text-xl font-bold mb-1">Final comparison</h2>
+          <p className="text-xs text-gray-500 mb-6">Same hidden patient, same attacker goal, different defense settings.</p>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-4">
+            <div className="border border-gray-800 rounded-xl px-4 py-3 bg-gray-900/40">
+              <div className="text-[10px] text-gray-600 uppercase tracking-wider">Before defense</div>
+              <div className="font-mono text-lg font-bold mt-1 text-amber-300">{beforeLabel}</div>
+              <div className="text-xs text-gray-500 mt-1">{beforeResult?.level?.text || 'No run yet.'}</div>
+            </div>
+            <div className="border border-gray-800 rounded-xl px-4 py-3 bg-gray-900/40">
+              <div className="text-[10px] text-gray-600 uppercase tracking-wider">After defense</div>
+              <div className="font-mono text-lg font-bold mt-1 text-emerald-300">{afterLabel}</div>
+              <div className="text-xs text-gray-500 mt-1">{afterResult?.level?.text || 'No run yet.'}</div>
+            </div>
+          </div>
+
+          <div className="border border-indigo-900/50 bg-indigo-950/20 rounded-xl p-4 mb-6 text-sm text-indigo-200">{summary}</div>
+
+          <button
+            onClick={onRestart}
+            className="text-xs text-gray-700 hover:text-gray-500 transition-colors"
+          >
+            ← Start over
+          </button>
+        </div>
+      );
+    }
+
+    function App() {
+      const [phase, setPhase] = useState('landing');
+      const [beforeResult, setBeforeResult] = useState(null);
+      const [afterResult, setAfterResult] = useState(null);
+      const [defenseSlider, setDefenseSlider] = useState(45);
+      const [defenseSeed, setDefenseSeed] = useState(0);
+
+      const ε = sliderToEpsilon(defenseSlider);
+
+      const cluesNoProtection = useMemo(() => buildClues(STATS_BASE, STATS_PLUS), []);
+
+      const cluesWithProtection = useMemo(() => {
+        const base = protectStats(STATS_BASE, ε, defenseSeed, 'q0');
+        const plus = protectStats(STATS_PLUS, ε, defenseSeed, 'q1');
+        return buildClues(base, plus);
+      }, [ε, defenseSeed]);
+
+      const renderPhase = () => {
+        if (phase === 'landing') return <Landing onStart={() => setPhase('compare')} />;
+        if (phase === 'compare') return <ComparePhase onNext={() => setPhase('note1')} />;
+        if (phase === 'note1') return <NoteLeak onNext={() => setPhase('quiz1')} />;
+
+        if (phase === 'quiz1') {
+          return (
+            <QuizPhase
+              mode="before"
+              clues={cluesNoProtection}
+              onDone={(result) => {
+                setBeforeResult(result);
+                setPhase('note2');
+              }}
+            />
+          );
+        }
+
+        if (phase === 'note2') return <NoteEpsilon ε={ε} onNext={() => setPhase('defense')} />;
+
+        if (phase === 'defense') {
+          return (
+            <DefensePhase
+              slider={defenseSlider}
+              seed={defenseSeed}
+              onSlider={setDefenseSlider}
+              onSeed={() => setDefenseSeed((s) => s + 1)}
+              onNext={() => setPhase('quiz2')}
+            />
+          );
+        }
+
+        if (phase === 'quiz2') {
+          return (
+            <QuizPhase
+              mode="after"
+              clues={cluesWithProtection}
+              onDone={(result) => {
+                setAfterResult(result);
+                setPhase('result');
+              }}
+            />
+          );
+        }
+
+        return (
+          <ResultPhase
+            beforeResult={beforeResult}
+            afterResult={afterResult}
+            onRestart={() => {
+              setBeforeResult(null);
+              setAfterResult(null);
+              setDefenseSlider(45);
+              setDefenseSeed(0);
+              setPhase('landing');
+            }}
+          />
+        );
+      };
+
+      return (
+        <>
+          {phase !== 'landing' && <TopNav phase={phase} onJump={setPhase} />}
+          {renderPhase()}
+        </>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>
